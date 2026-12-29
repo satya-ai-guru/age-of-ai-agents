@@ -171,8 +171,8 @@ def build_cover_pdf():
         </div>
       </div>
       <div class="endorsement">
-        <strong>4-House Editorial Review Edition</strong>
-        Critiqued &amp; refined through O'Reilly Media, Harvard Business Review Press, MIT Press &amp; Stripe Press standards.
+        <strong>Executive &amp; Systems Playbook</strong>
+        Grounded in 70 verified primary sources, 198 curated resources, and the 1,000-employee Kestrel Systems enterprise reference architecture.
       </div>
     </div>
   </div>

@@ -194,8 +194,6 @@ async function renderRoute() {
     renderKestrel();
   } else if (view === "diagrams") {
     renderDiagrams();
-  } else if (view === "reviews") {
-    renderReviews();
   } else if (view === "library") {
     if (param && ["pdfs", "media", "sources", "linkedin"].includes(param)) {
       STATE.libraryTab = param;
@@ -219,7 +217,6 @@ async function renderRoute() {
 function renderOverview() {
   const idx = STATE.index;
   const author = idx.author || {};
-  const board = idx.editorial_review?.board_members || [];
   const chapByNum = new Map(idx.chapters.map((c) => [c.chapter_number, c]));
   const chapBySlug = new Map(idx.chapters.map((c) => [c.slug, c]));
 
@@ -228,16 +225,6 @@ function renderOverview() {
 
   const isExec = STATE.lens === "executive";
   const isArch = STATE.lens === "architect";
-
-  const endorseHtml = board
-    .map(
-      (b) => `
-      <div class="endorse-mini">
-        <p class="endorse-quote">“${esc(b.editorial_endorsement_quote)}”</p>
-        <div class="endorse-house">${esc(b.house)} &middot; <span style="font-weight:500;color:var(--ink-muted);text-transform:none;">${esc(b.role)}</span></div>
-      </div>`
-    )
-    .join("");
 
   const sectionsHtml = idx.website_sections
     .map((sec, sIdx) => {
@@ -321,10 +308,10 @@ function renderOverview() {
           </div>
 
           <div>
-            <span class="eyebrow ${isExec ? "eyebrow-exec" : ""}">2nd Editorial Edition &middot; 4-Publishing-House Reviewed &middot; Reference Date: Dec 14, 2026</span>
+            <span class="eyebrow ${isExec ? "eyebrow-exec" : ""}">2nd Editorial Edition &middot; Executive &amp; Architecture Library &middot; Reference Date: Dec 14, 2026</span>
             <h1 class="page-title" style="margin-bottom:10px;">The Age of AI Agents: From Personal Assistants to the AI-Native Enterprise</h1>
             <p class="page-lead" style="margin-bottom:14px;">
-              An executive-grade research book and interactive engineering laboratory built for <strong>C-Suite Leaders</strong> driving AI transformation and <strong>Engineering Directors &amp; Architects</strong> designing Permission-Aware Organizational Intelligence (PAOI). Every chapter now includes a downloadable PDF, curated YouTube talks, blogs, white papers, and an interactive Mastery Lab.
+              An executive-grade research book and interactive engineering laboratory built for <strong>C-Suite Leaders</strong> driving AI transformation and <strong>Engineering Directors &amp; Architects</strong> designing Permission-Aware Organizational Intelligence (PAOI). Every chapter includes a downloadable PDF, curated YouTube talks, blogs, white papers, and an interactive Mastery Lab.
             </p>
 
             <div class="frontispiece-author-line">
@@ -338,9 +325,9 @@ function renderOverview() {
 
             <div class="hero-actions">
               <a href="#chapter/executive-overview-age-of-ai-agents" class="btn btn-primary" id="hero-start-reading">Start Chapter 00 →</a>
-              <a href="#reviews" class="btn btn-secondary" id="hero-open-reviews">Read 4-House Reviews (9.4/10)</a>
               <a href="#library/media" class="btn btn-secondary" id="hero-open-media">198 Videos, Blogs &amp; Papers</a>
-              <a href="#tradeoffs" class="btn btn-secondary" id="hero-open-tradeoffs">10 Tradeoffs</a>
+              <a href="#tradeoffs" class="btn btn-secondary" id="hero-open-tradeoffs">10 Architectural Tradeoffs</a>
+              <a href="#kestrel" class="btn btn-secondary" id="hero-open-kestrel">1,000-Person Enterprise</a>
             </div>
 
             <div class="frontispiece-stats">
@@ -363,14 +350,6 @@ function renderOverview() {
             </div>
           </div>
         </div>
-
-        ${
-          endorseHtml
-            ? `<div class="endorse-strip">
-                ${endorseHtml}
-              </div>`
-            : ""
-        }
       </section>
 
       <section style="margin-bottom: 52px;">
@@ -846,33 +825,6 @@ async function renderChapter(slug) {
     )
     .join("");
 
-  const ed = chap.editorial_review || {};
-  const edDrawerHtml = ed.oreilly_note
-    ? `
-      <div class="ed-note-drawer hidden" id="ch-ed-drawer">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-          <strong style="font-family:var(--font-serif);font-size:1rem;">2nd Editorial Edition Upgrade Notes — 4 Publishing House Critique</strong>
-          <a href="#reviews" class="btn-ghost-xs">Full Editorial Board Report →</a>
-        </div>
-        <div class="ed-note-grid">
-          <div class="ed-note-house"><strong>O'Reilly Media</strong>${esc(ed.oreilly_note)}</div>
-          <div class="ed-note-house"><strong>Harvard Business Review Press</strong>${esc(ed.hbr_note)}</div>
-          <div class="ed-note-house"><strong>MIT Press</strong>${esc(ed.mit_note)}</div>
-          <div class="ed-note-house"><strong>Stripe Press</strong>${esc(ed.stripe_note)}</div>
-        </div>
-        ${
-          (ed.rewrite_mandates || []).length
-            ? `<div style="margin-top:12px;">
-                <strong style="font-family:var(--font-mono);font-size:0.72rem;text-transform:uppercase;color:var(--success);">✓ Resolved in 2nd Edition:</strong>
-                <ul style="margin:6px 0 0;padding-left:18px;font-size:0.82rem;color:var(--ink-secondary);">
-                  ${ed.rewrite_mandates.map((m) => `<li style="margin-bottom:4px;">${esc(m)}</li>`).join("")}
-                </ul>
-              </div>`
-            : ""
-        }
-      </div>`
-    : "";
-
   $("#app-main").innerHTML = `
     <div class="reader-layout">
       <aside class="reader-sidebar" aria-label="Chapter directory">
@@ -920,11 +872,9 @@ async function renderChapter(slug) {
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
                 <a href="${esc(chap.pdf_file)}" download class="btn-pdf-primary" id="download-ch-pdf">Download Chapter ${esc(chap.chapter_number)} PDF ↓</a>
-                ${ed.oreilly_note ? `<button type="button" class="btn-ghost-xs" id="toggle-ch-ed-note">4-House Editorial Note</button>` : ""}
                 <a href="${esc(chap.drive_folder_url)}" target="_blank" rel="noopener noreferrer" class="btn-ghost-xs">Drive DOCX ↗</a>
               </div>
             </div>
-            ${edDrawerHtml}
           </header>
 
           <div class="prose" id="chapter-prose">
@@ -977,17 +927,6 @@ async function renderChapter(slug) {
   bindLensButtons($("#app-main"));
   applyLens(STATE.lens, false);
   bindChapterInteractiveWidgets(chap);
-
-  const edBtn = $("#toggle-ch-ed-note");
-  if (edBtn) {
-    edBtn.addEventListener("click", () => {
-      const dr = $("#ch-ed-drawer");
-      if (dr) {
-        const hidden = dr.classList.toggle("hidden");
-        edBtn.textContent = hidden ? "4-House Editorial Note" : "Hide Editorial Note";
-      }
-    });
-  }
 
   const sel = $("#mobile-chap-select");
   if (sel) {
@@ -1046,126 +985,7 @@ async function renderChapter(slug) {
 }
 
 /* ==========================================================================
-   VIEW 3: 4-Publishing-House Editorial Board Reviews (#reviews)
-   ========================================================================== */
-function renderReviews() {
-  const ed = STATE.index.editorial_review || {};
-  const board = ed.board_members || [];
-  const dims = ed.manuscript_scorecard?.dimensions || [];
-  const ccfs = ed.cross_cutting_findings || [];
-  const chapList = STATE.index.chapters;
-  const chapSummaries = ed.chapter_summaries || {};
-
-  const boardHtml = board
-    .map(
-      (b) => `
-      <article class="house-card house-${esc(b.id)}">
-        <div>
-          <span class="eyebrow" style="margin-bottom:4px;">${esc(b.role)}</span>
-          <h2 style="font-family:var(--font-serif);font-size:1.38rem;margin:0 0 4px;">${esc(b.house)}</h2>
-          <p style="font-size:0.8rem;color:var(--ink-muted);margin:0;">${esc(b.lens)}</p>
-        </div>
-        <blockquote class="house-quote">“${esc(b.editorial_endorsement_quote)}”</blockquote>
-        <p class="house-verdict">${esc(b.overall_verdict)}</p>
-        <div class="house-lists">
-          <div>
-            <strong style="color:var(--success);font-family:var(--font-mono);font-size:0.7rem;text-transform:uppercase;">Top 3 Strengths</strong>
-            <ul>${(b.top_3_strengths || []).map((s) => `<li>${esc(s)}</li>`).join("")}</ul>
-          </div>
-          <div>
-            <strong style="color:var(--teal);font-family:var(--font-mono);font-size:0.7rem;text-transform:uppercase;">✓ 3 Mandatory Revisions Executed</strong>
-            <ul>${(b.top_3_mandatory_revisions || []).map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
-          </div>
-        </div>
-      </article>`
-    )
-    .join("");
-
-  const scoreHtml = dims
-    .map(
-      (d) => `
-      <div class="score-item">
-        <div class="score-head">
-          <strong style="font-family:var(--font-serif);font-size:1.05rem;">${esc(d.dimension)}</strong>
-          <span class="score-nums">${d.before_revision} → ${d.target_2nd_edition} / 10 (${esc(d.delta)})</span>
-        </div>
-        <div class="score-bars">
-          <div class="score-bar-row">
-            <span style="width:52px;">1st Ed.</span>
-            <div class="score-bar-track"><div class="score-bar-before" style="width:${d.before_revision * 10}%;"></div></div>
-          </div>
-          <div class="score-bar-row">
-            <span style="width:52px;color:var(--teal);font-weight:700;">2nd Ed.</span>
-            <div class="score-bar-track"><div class="score-bar-after" style="width:${d.target_2nd_edition * 10}%;"></div></div>
-          </div>
-        </div>
-        <p style="font-size:0.82rem;color:var(--ink-secondary);margin:0;">${esc(d.acceptance_gate)}</p>
-      </div>`
-    )
-    .join("");
-
-  const ccfHtml = ccfs
-    .map(
-      (c) => `
-      <article class="ccf-card">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-          <strong style="font-family:var(--font-mono);font-size:0.74rem;color:var(--navy);">${esc(c.id)} &middot; ${esc(c.severity)} Severity</strong>
-          <span class="mbadge mb-deployed">RESOLVED IN 2ND ED.</span>
-        </div>
-        <h3 style="font-family:var(--font-serif);font-size:1.02rem;margin:0 0 6px;">${esc(c.title)}</h3>
-        <p style="margin:0 0 6px;color:var(--ink-muted);font-size:0.8rem;"><strong>Audit Finding:</strong> ${esc(c.evidence)}</p>
-        <p style="margin:0;color:var(--ink-secondary);font-size:0.82rem;"><strong>2nd Edition Fix:</strong> ${esc(c.remediation)}</p>
-      </article>`
-    )
-    .join("");
-
-  const revLogHtml = chapList
-    .map((c) => {
-      const s = chapSummaries[c.chapter_number] || {};
-      const mandates = s.rewrite_mandates || [];
-      return `
-        <details class="source-row" style="cursor:pointer;">
-          <summary style="display:flex;justify-content:space-between;align-items:center;gap:12px;font-weight:600;">
-            <span><span class="source-id">CH ${esc(c.chapter_number)}</span> &nbsp; ${esc(c.title)}</span>
-            <span style="font-family:var(--font-mono);font-size:0.74rem;color:var(--success);">${mandates.length} Mandates Resolved &middot; ${c.body_words.toLocaleString()} words</span>
-          </summary>
-          <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border);">
-            <ul style="margin:0 0 10px;padding-left:18px;font-size:0.84rem;color:var(--ink-secondary);">
-              ${mandates.map((m) => `<li style="margin-bottom:4px;">${esc(m)}</li>`).join("")}
-            </ul>
-            <a href="#chapter/${esc(c.slug)}" class="btn-ghost-xs">Read Upgraded Chapter ${esc(c.chapter_number)} →</a>
-          </div>
-        </details>`;
-    })
-    .join("");
-
-  $("#app-main").innerHTML = `
-    <div class="page-wrap">
-      <span class="eyebrow">Four-House Independent Acquisition &amp; Editorial Critique</span>
-      <h1 class="page-title">Publishing House Editorial Review Board (1st → 2nd Edition)</h1>
-      <p class="page-lead" style="margin-bottom:28px;">
-        The entire 22-chapter manuscript was forensically audited through the editorial lenses of four flagship technical, business, academic, and design publishing houses—<strong>O'Reilly Media</strong>, <strong>Harvard Business Review Press</strong>, <strong>MIT Press</strong>, and <strong>Stripe Press</strong>—resulting in 88 chapter-level mandates and 6 cross-cutting architectural upgrades executed in this 2nd Editorial Edition.
-      </p>
-
-      <div class="board-grid">${boardHtml}</div>
-
-      <h2 class="section-heading">Six-Dimension Editorial Scorecard (7.9 → 9.4 / 10.0)</h2>
-      <p class="section-sub">Every chapter was rewritten against explicit quantitative acceptance gates across executive clarity, wire-level realism, empirical discipline, and craft.</p>
-      <div class="scorecard-grid">${scoreHtml}</div>
-
-      <h2 class="section-heading">6 Cross-Cutting Forensic Defects Resolved</h2>
-      <p class="section-sub">Systemic manuscript-wide issues uncovered by automated auditing and eliminated across all 22 chapters.</p>
-      <div class="ccf-grid">${ccfHtml}</div>
-
-      <h2 class="section-heading">Chapter-by-Chapter 2nd Edition Revision Log (All 22 Chapters)</h2>
-      <p class="section-sub">Expand any chapter to inspect the exact editorial mandates applied during the Wave 2 rewrite.</p>
-      <div class="sources-list">${revLogHtml}</div>
-    </div>
-  `;
-}
-
-/* ==========================================================================
-   VIEW 4: PDF Bookshelf (23), 198-Resource Media Room, 70 Sources & 66 LinkedIn
+   VIEW 3: PDF Bookshelf (23), 198-Resource Media Room, 70 Sources & 66 LinkedIn
    ========================================================================== */
 function renderLibrary() {
   const idx = STATE.index;
@@ -1186,7 +1006,7 @@ function renderLibrary() {
           <span class="eyebrow" style="margin-bottom:4px;">Collector's Edition Print Frontispiece</span>
           <h2 style="font-family:var(--font-serif);font-size:1.45rem;margin:0 0 6px;">Full Book Cover PDF — The Age of AI Agents (2nd Edition)</h2>
           <p style="font-size:0.9rem;color:var(--ink-secondary);margin:0 0 14px;">
-            Print-ready 8.5&times;11&Prime; collector's edition cover featuring Satya Gunampalli's author portrait, G5 InfoTech crest, edition stats, and 4-Publishing-House endorsement colophon (${idx.cover_pdf_kb ? `${idx.cover_pdf_kb} KB` : "High-Res PDF"}).
+            Print-ready 8.5&times;11&Prime; collector's edition cover featuring Satya Gunampalli's author portrait, G5 InfoTech crest, and edition summary (${idx.cover_pdf_kb ? `${idx.cover_pdf_kb} KB` : "High-Res PDF"}).
           </p>
           <div style="display:flex;gap:10px;flex-wrap:wrap;">
             <a href="${esc(idx.cover_pdf)}" download class="btn btn-primary">Download Book Cover PDF ↓</a>
@@ -1885,16 +1705,16 @@ function renderSearchHits(query) {
 
   if (!q) {
     hits.push({
-      type: "Editorial Board",
-      title: "4-Publishing-House Editorial Reviews (O'Reilly, HBR, MIT, Stripe Press)",
-      sub: "6-Dimension Scorecard (7.9 → 9.4 / 10) & 22-Chapter Revision Log",
-      href: "#reviews",
-    });
-    hits.push({
       type: "PDF Bookshelf",
       title: "Download Book Cover PDF + All 22 Chapter PDFs",
       sub: "Print-ready Collector's Edition PDFs with diagrams & Mastery Labs",
       href: "#library/pdfs",
+    });
+    hits.push({
+      type: "Media Room",
+      title: "Browse 198 Curated YouTube Talks, Blogs & White Papers",
+      sub: "Verified deep-dive resources mapped across all 22 chapters",
+      href: "#library/media",
     });
     idx.chapters.slice(0, 6).forEach((c) => {
       hits.push({

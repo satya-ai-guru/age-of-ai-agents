@@ -612,10 +612,6 @@ def main():
     with open(os.path.join(RESEARCH_DIR, "sources_registry.json"), "r", encoding="utf-8") as f:
         sources = json.load(f)
 
-    editorial_path = os.path.join(RESEARCH_DIR, "editorial_review", "editorial_review.json")
-    with open(editorial_path, "r", encoding="utf-8") as f:
-        editorial = json.load(f)
-
     resources_labs_path = os.path.join(RESEARCH_DIR, "editorial_review", "all_resources_and_labs.json")
     with open(resources_labs_path, "r", encoding="utf-8") as f:
         resources_labs = json.load(f)
@@ -706,7 +702,8 @@ def main():
 
         data_rel = f"data/chapters/ch-{ch_num}.json"
         pdf_rel = f"assets/pdfs/Chapter_{ch_num}_{chap['slug']}.pdf"
-        ed_rev = editorial.get("chapter_reviews", {}).get(ch_num, {})
+        pdf_abs = os.path.join(SITE_DIR, pdf_rel)
+        pdf_kb = round(os.path.getsize(pdf_abs) / 1024, 1) if os.path.isfile(pdf_abs) else 0
         res_obj = rl.get("resources", {"videos": [], "blogs": [], "papers": []})
         lab_obj = rl.get("mastery_lab", {"scenario_challenges": [], "readiness_diagnostic": {}, "workshop_prompts": []})
 
@@ -715,6 +712,7 @@ def main():
             "slug": chap["slug"],
             "data_file": data_rel,
             "pdf_file": pdf_rel,
+            "pdf_size_kb": pdf_kb,
             "edition": fm.get("edition", "2nd Editorial Edition"),
             "author": fm.get("author", "Satya Gunampalli"),
             "title": fm.get("title") or chap["title"],
@@ -732,7 +730,6 @@ def main():
             "sources_cited_count": chap["sources_cited_count"],
             "resources_count": len(res_obj.get("videos", [])) + len(res_obj.get("blogs", [])) + len(res_obj.get("papers", [])),
             "mastery_count": len(lab_obj.get("scenario_challenges", [])) + len(lab_obj.get("workshop_prompts", [])),
-            "rewrite_mandates_count": len(ed_rev.get("rewrite_mandates", [])),
             "toc": toc,
             "search_excerpt": search_excerpt,
         }
@@ -744,7 +741,6 @@ def main():
         full_payload["mermaid_blocks"] = mermaid_blocks
         full_payload["resources"] = res_obj
         full_payload["mastery_lab"] = lab_obj
-        full_payload["editorial_review"] = ed_rev
         with open(os.path.join(CHAPS_OUT, f"ch-{ch_num}.json"), "w", encoding="utf-8") as cf:
             json.dump(full_payload, cf, ensure_ascii=False)
 
@@ -778,13 +774,18 @@ def main():
                     "note": item.get("note", ""),
                 })
 
+    cover_pdf_rel = "assets/pdfs/Book_Cover_The_Age_of_AI_Agents.pdf"
+    cover_pdf_abs = os.path.join(SITE_DIR, cover_pdf_rel)
+    cover_pdf_kb = round(os.path.getsize(cover_pdf_abs) / 1024, 1) if os.path.isfile(cover_pdf_abs) else 0
+
     # 3. Write master site-index.json
     site_index = {
         "project": wm["project"],
         "edition": "2nd Editorial Edition",
         "reference_date": wm["reference_date"],
         "drive_root_url": wm["drive_root_url"],
-        "cover_pdf": "assets/pdfs/Book_Cover_The_Age_of_AI_Agents.pdf",
+        "cover_pdf": cover_pdf_rel,
+        "cover_pdf_kb": cover_pdf_kb,
         "author": {
             "name": "Satya Gunampalli",
             "title": "AI Transformation Leader · Founder, G5InfoTech",
@@ -811,21 +812,6 @@ def main():
             "linkedin_hooks": len(linkedin_feed),
             "tradeoffs": 10,
             "kestrel_personas": 8,
-            "editorial_houses": len(editorial.get("board_members", [])),
-        },
-        "editorial_review": {
-            "metadata": editorial.get("metadata", {}),
-            "board_members": editorial.get("board_members", []),
-            "manuscript_scorecard": editorial.get("manuscript_scorecard", {}),
-            "cross_cutting_findings": editorial.get("cross_cutting_findings", []),
-            "chapter_summaries": {
-                k: {
-                    "title": v.get("title", ""),
-                    "mandates_count": len(v.get("rewrite_mandates", [])),
-                    "rewrite_mandates": v.get("rewrite_mandates", []),
-                }
-                for k, v in editorial.get("chapter_reviews", {}).items()
-            },
         },
         "learning_paths": {
             "executive": {
@@ -854,11 +840,10 @@ def main():
     with open(os.path.join(DATA_DIR, "site-index.json"), "w", encoding="utf-8") as f:
         json.dump(site_index, f, ensure_ascii=False)
 
-    print("BUILT 2ND EDITION WEBSITE DATA BUNDLE:")
+    print("BUILT 2ND EDITION WEBSITE DATA BUNDLE (REVIEWS EXCLUDED FROM PUBLIC SITE):")
     print(f"  Chapters compiled:  {len(chapters_index)} ({total_live_words:,} live narrative words)")
     print(f"  Diagrams copied:    {len(diagrams_list)} (.svg + .png in {DIAG_OUT})")
     print(f"  Curated media:      {len(media_library)} ({site_index['stats']['curated_videos']} videos, {site_index['stats']['curated_blogs']} blogs, {site_index['stats']['curated_papers']} papers)")
-    print(f"  Editorial board:    {len(editorial.get('board_members', []))} houses, {len(editorial.get('cross_cutting_findings', []))} cross-cutting fixes")
     print(f"  Tradeoffs built:    {len(site_index['tradeoffs'])}")
     print(f"  Kestrel personas:   {len(site_index['kestrel_personas'])}")
     print(f"  Verified sources:   {len(sources)}")
