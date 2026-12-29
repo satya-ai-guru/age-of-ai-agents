@@ -49,9 +49,44 @@ def strip_frontmatter(md_text):
     return m.group(1) if m else md_text
 
 
-def render_chapter_markdown(body_md):
+def parse_frontmatter(md_text):
+    """Lightweight YAML frontmatter reader for key scalar fields."""
+    m = re.match(r"^---\n(.*?)\n---\n", md_text, re.S)
+    if not m:
+        return {}
+    fm = {}
+    for line in m.group(1).splitlines():
+        kv = re.match(r"^([a-zA-Z0-9_]+):\s*(.+)$", line)
+        if kv:
+            k, v = kv.group(1), kv.group(2).strip()
+            if (v.startswith('"') and v.endswith('"')) or (v.startswith("'") and v.endswith("'")):
+                v = v[1:-1]
+            fm[k] = v
+    return fm
+
+
+def strip_static_web_widget_sections(body_md):
+    """Remove static Markdown Curated Resources and Mastery Lab H2 sections when rendering web/PDF HTML,
+    since the interactive web reader and PDF engine render these from structured JSON with richer UX."""
+    pattern = re.compile(
+        r"\n---\s*\n+##\s+[^\n]*(?:Curated\b.*?(?:Resources|Media)|Mastery\b)[^\n]*\n.*?(?=\n---\s*\n+##\s+|\n##\s+|\Z)",
+        flags=re.S | re.I,
+    )
+    cleaned = pattern.sub("\n", body_md)
+    pattern2 = re.compile(
+        r"\n##\s+[^\n]*(?:Curated\b.*?(?:Resources|Media)|Mastery\b)[^\n]*\n.*?(?=\n---\s*\n+##\s+|\n##\s+|\Z)",
+        flags=re.S | re.I,
+    )
+    cleaned = pattern2.sub("\n", cleaned)
+    cleaned = re.sub(r"(\n---\s*){2,}", "\n---\n", cleaned)
+    return cleaned
+
+
+def render_chapter_markdown(body_md, strip_widgets=True):
     """Convert chapter Markdown into rich, dual-lens semantic HTML + extract TOC & mermaid blocks."""
     mermaid_blocks = []
+    if strip_widgets:
+        body_md = strip_static_web_widget_sections(body_md)
 
     def replace_mermaid(match):
         idx = len(mermaid_blocks)
@@ -95,7 +130,7 @@ def render_chapter_markdown(body_md):
     # Remove leading H1 if present (the reader renders a styled hero H1 from frontmatter)
     raw_html = re.sub(r"^\s*<h1>.*?</h1>\s*", "", raw_html, count=1, flags=re.S)
 
-    # Add semantic classes to For Executives & Under the Hood blockquotes
+    # Add semantic classes to For Executives, Under the Hood, and Up Next forward bridge blockquotes
     def style_blockquote(match):
         inner = match.group(1)
         if re.search(r"<strong>\s*For Executives:?", inner, re.I):
@@ -104,6 +139,8 @@ def render_chapter_markdown(body_md):
         if re.search(r"<strong>\s*Under the Hood:?", inner, re.I):
             inner_clean = re.sub(r"<strong>\s*Under the Hood:?\s*</strong>\s*", "", inner, count=1, flags=re.I)
             return f'<aside class="callout callout-eng"><div class="callout-label">Under the Hood — Engineering &amp; Architecture</div><div class="callout-body">{inner_clean}</div></aside>'
+        if re.search(r"<strong>\s*Up Next\b", inner, re.I):
+            return f'<aside class="callout callout-bridge"><div class="callout-label">Narrative Bridge</div><div class="callout-body">{inner}</div></aside>'
         return f'<blockquote class="editorial-quote">{inner}</blockquote>'
 
     raw_html = re.sub(r"<blockquote>(.*?)</blockquote>", style_blockquote, raw_html, flags=re.S)
@@ -136,7 +173,7 @@ def render_chapter_markdown(body_md):
     # Wrap tables in horizontal scroll containers
     raw_html = re.sub(r"<table>(.*?)</table>", r'<div class="table-scroll"><table>\1</table></div>', raw_html, flags=re.S)
 
-    # Style maturity tags [DEPLOYED], [EMERGING], [EXPERIMENTAL], [PROJECTION] outside HTML attributes/code
+    # Style maturity tags [DEPLOYED], [EMERGING], [EXPERIMENTAL], [PROJECTION], [ILLUSTRATIVE MODEL]
     def badge_maturity(html_str):
         parts = re.split(r"(<pre\b.*?</pre>|<code\b.*?</code>)", html_str, flags=re.S)
         for i in range(0, len(parts), 2):
@@ -144,9 +181,17 @@ def render_chapter_markdown(body_md):
             parts[i] = re.sub(r"\[EMERGING\]", '<span class="mbadge mb-emerging">EMERGING</span>', parts[i])
             parts[i] = re.sub(r"\[EXPERIMENTAL\]", '<span class="mbadge mb-experimental">EXPERIMENTAL</span>', parts[i])
             parts[i] = re.sub(r"\[PROJECTION\]", '<span class="mbadge mb-projection">PROJECTION</span>', parts[i])
+            parts[i] = re.sub(r"\[ILLUSTRATIVE MODEL\]", '<span class="mbadge mb-illustrative">ILLUSTRATIVE MODEL</span>', parts[i])
         return "".join(parts)
 
     raw_html = badge_maturity(raw_html)
+
+    # Also clean backticked `[ILLUSTRATIVE MODEL]` or `[DEPLOYED]` if emitted as inline code
+    raw_html = raw_html.replace("<code>[ILLUSTRATIVE MODEL]</code>", '<span class="mbadge mb-illustrative">ILLUSTRATIVE MODEL</span>')
+    raw_html = raw_html.replace("<code>[DEPLOYED]</code>", '<span class="mbadge mb-deployed">DEPLOYED</span>')
+    raw_html = raw_html.replace("<code>[EMERGING]</code>", '<span class="mbadge mb-emerging">EMERGING</span>')
+    raw_html = raw_html.replace("<code>[EXPERIMENTAL]</code>", '<span class="mbadge mb-experimental">EXPERIMENTAL</span>')
+    raw_html = raw_html.replace("<code>[PROJECTION]</code>", '<span class="mbadge mb-projection">PROJECTION</span>')
 
     # Open external links in new tab safely
     raw_html = re.sub(r'<a href="(https?://[^"]+)">', r'<a href="\1" target="_blank" rel="noopener noreferrer">', raw_html)
@@ -567,6 +612,14 @@ def main():
     with open(os.path.join(RESEARCH_DIR, "sources_registry.json"), "r", encoding="utf-8") as f:
         sources = json.load(f)
 
+    editorial_path = os.path.join(RESEARCH_DIR, "editorial_review", "editorial_review.json")
+    with open(editorial_path, "r", encoding="utf-8") as f:
+        editorial = json.load(f)
+
+    resources_labs_path = os.path.join(RESEARCH_DIR, "editorial_review", "all_resources_and_labs.json")
+    with open(resources_labs_path, "r", encoding="utf-8") as f:
+        resources_labs = json.load(f)
+
     # 1. Copy all 21 unique SVG, PNG, and capture MMD sources into site assets
     diagrams_catalog = {}
     for chap in wm["chapters"]:
@@ -622,13 +675,26 @@ def main():
     # 2. Render all 22 chapters to individual JSON payloads + enrich index
     chapters_index = []
     linkedin_feed = []
+    media_library = []
+    total_live_words = 0
 
     for chap in wm["chapters"]:
+        ch_num = chap["chapter_number"]
         md_path = os.path.join(REPO_DIR, chap["markdown_file"])
         with open(md_path, "r", encoding="utf-8") as f:
             raw_md = f.read()
+
+        fm = parse_frontmatter(raw_md)
         body_md = strip_frontmatter(raw_md)
-        html_body, toc, mermaid_blocks, search_excerpt = render_chapter_markdown(body_md)
+        live_words = len(re.findall(r"\b\w+\b", body_md))
+        total_live_words += live_words
+        reading_min = max(5, round(live_words / 225))
+
+        rl = resources_labs.get(ch_num, {})
+        has_structured_rl = bool(rl.get("resources") and rl.get("mastery_lab"))
+        html_body, toc, mermaid_blocks, search_excerpt = render_chapter_markdown(
+            body_md, strip_widgets=has_structured_rl
+        )
 
         # Normalize primary diagram SVG/PNG filename
         diag_svg_rel = ""
@@ -638,16 +704,24 @@ def main():
         if chap.get("diagram_png"):
             diag_png_rel = "assets/diagrams/" + os.path.basename(chap["diagram_png"])
 
-        data_rel = f"data/chapters/ch-{chap['chapter_number']}.json"
+        data_rel = f"data/chapters/ch-{ch_num}.json"
+        pdf_rel = f"assets/pdfs/Chapter_{ch_num}_{chap['slug']}.pdf"
+        ed_rev = editorial.get("chapter_reviews", {}).get(ch_num, {})
+        res_obj = rl.get("resources", {"videos": [], "blogs": [], "papers": []})
+        lab_obj = rl.get("mastery_lab", {"scenario_challenges": [], "readiness_diagnostic": {}, "workshop_prompts": []})
+
         chap_meta = {
-            "chapter_number": chap["chapter_number"],
+            "chapter_number": ch_num,
             "slug": chap["slug"],
             "data_file": data_rel,
-            "title": chap["title"],
-            "subtitle": chap["subtitle"],
+            "pdf_file": pdf_rel,
+            "edition": fm.get("edition", "2nd Editorial Edition"),
+            "author": fm.get("author", "Satya Gunampalli"),
+            "title": fm.get("title") or chap["title"],
+            "subtitle": fm.get("subtitle") or chap["subtitle"],
             "website_section": chap["website_section"],
-            "reading_time_min": chap["reading_time_min"],
-            "body_words": chap["body_words"],
+            "reading_time_min": reading_min,
+            "body_words": live_words,
             "dossier_words": chap["dossier_words"],
             "executive_takeaway": chap["executive_takeaway"],
             "engineering_deep_dive": chap["engineering_deep_dive"],
@@ -656,6 +730,9 @@ def main():
             "drive_folder_url": chap["drive_folder_url"],
             "linkedin_hooks": chap["linkedin_hooks"],
             "sources_cited_count": chap["sources_cited_count"],
+            "resources_count": len(res_obj.get("videos", [])) + len(res_obj.get("blogs", [])) + len(res_obj.get("papers", [])),
+            "mastery_count": len(lab_obj.get("scenario_challenges", [])) + len(lab_obj.get("workshop_prompts", [])),
+            "rewrite_mandates_count": len(ed_rev.get("rewrite_mandates", [])),
             "toc": toc,
             "search_excerpt": search_excerpt,
         }
@@ -665,16 +742,19 @@ def main():
         full_payload = dict(chap_meta)
         full_payload["html"] = html_body
         full_payload["mermaid_blocks"] = mermaid_blocks
-        with open(os.path.join(CHAPS_OUT, f"ch-{chap['chapter_number']}.json"), "w", encoding="utf-8") as cf:
+        full_payload["resources"] = res_obj
+        full_payload["mastery_lab"] = lab_obj
+        full_payload["editorial_review"] = ed_rev
+        with open(os.path.join(CHAPS_OUT, f"ch-{ch_num}.json"), "w", encoding="utf-8") as cf:
             json.dump(full_payload, cf, ensure_ascii=False)
 
         # Collect LinkedIn Studio entries
         for h_idx, hook in enumerate(chap.get("linkedin_hooks", []), 1):
             linkedin_feed.append({
-                "id": f"LI-{chap['chapter_number']}-{h_idx}",
-                "chapter_number": chap["chapter_number"],
+                "id": f"LI-{ch_num}-{h_idx}",
+                "chapter_number": ch_num,
                 "chapter_slug": chap["slug"],
-                "chapter_title": chap["title"],
+                "chapter_title": chap_meta["title"],
                 "website_section": chap["website_section"],
                 "hook": hook,
                 "diagram_svg": diag_svg_rel or "assets/diagrams/07_Enterprise_AI_Agent_Reference_Architecture.svg",
@@ -682,21 +762,70 @@ def main():
                 "drive_folder_url": chap["drive_folder_url"],
             })
 
+        # Collect book-wide Curated Media Library entries
+        for kind_key, kind_label in [("videos", "video"), ("blogs", "blog"), ("papers", "paper")]:
+            for item in res_obj.get(kind_key, []):
+                media_library.append({
+                    "chapter_number": ch_num,
+                    "chapter_slug": chap["slug"],
+                    "chapter_title": chap_meta["title"],
+                    "website_section": chap["website_section"],
+                    "kind": kind_label,
+                    "title": item.get("title", ""),
+                    "creator": item.get("creator", ""),
+                    "date": item.get("date", ""),
+                    "url": item.get("url", ""),
+                    "note": item.get("note", ""),
+                })
+
     # 3. Write master site-index.json
     site_index = {
         "project": wm["project"],
+        "edition": "2nd Editorial Edition",
         "reference_date": wm["reference_date"],
         "drive_root_url": wm["drive_root_url"],
+        "cover_pdf": "assets/pdfs/Book_Cover_The_Age_of_AI_Agents.pdf",
+        "author": {
+            "name": "Satya Gunampalli",
+            "title": "AI Transformation Leader · Founder, G5InfoTech",
+            "email": "satya@G5infotech.com",
+            "profile_url": "https://satya-ai-guru.github.io/profile/",
+            "photo": "assets/brand/satya-gunampalli.jpg",
+            "logo": "assets/brand/g5infotech_logo.png",
+            "cover_art": "assets/brand/book-cover-art.jpg",
+            "bio": "Enterprise AI Transformation Leader, Architect, and Founder of G5InfoTech. Advises C-suite leaders, CIOs, and Engineering Directors on moving from isolated AI pilots to governed, Permission-Aware Organizational Intelligence (PAOI) and enterprise-scale agentic operating models.",
+        },
         "stats": {
             "chapters": len(chapters_index),
-            "narrative_words": wm["total_narrative_words"],
+            "narrative_words": total_live_words,
             "dossier_words": wm["total_deep_research_dossier_words"],
             "diagrams": len(diagrams_list),
             "mandatory_diagrams": sum(1 for d in diagrams_list if d["mandatory"]),
             "sources": len(sources),
+            "curated_resources": len(media_library),
+            "curated_videos": sum(1 for m in media_library if m["kind"] == "video"),
+            "curated_blogs": sum(1 for m in media_library if m["kind"] == "blog"),
+            "curated_papers": sum(1 for m in media_library if m["kind"] == "paper"),
+            "mastery_labs": len(chapters_index),
+            "pdfs": len(chapters_index) + 1,
             "linkedin_hooks": len(linkedin_feed),
             "tradeoffs": 10,
             "kestrel_personas": 8,
+            "editorial_houses": len(editorial.get("board_members", [])),
+        },
+        "editorial_review": {
+            "metadata": editorial.get("metadata", {}),
+            "board_members": editorial.get("board_members", []),
+            "manuscript_scorecard": editorial.get("manuscript_scorecard", {}),
+            "cross_cutting_findings": editorial.get("cross_cutting_findings", []),
+            "chapter_summaries": {
+                k: {
+                    "title": v.get("title", ""),
+                    "mandates_count": len(v.get("rewrite_mandates", [])),
+                    "rewrite_mandates": v.get("rewrite_mandates", []),
+                }
+                for k, v in editorial.get("chapter_reviews", {}).items()
+            },
         },
         "learning_paths": {
             "executive": {
@@ -718,15 +847,18 @@ def main():
         "kestrel_personas": build_kestrel_personas(),
         "diagrams": diagrams_list,
         "sources": sources,
+        "media_library": media_library,
         "linkedin_feed": linkedin_feed,
     }
 
     with open(os.path.join(DATA_DIR, "site-index.json"), "w", encoding="utf-8") as f:
         json.dump(site_index, f, ensure_ascii=False)
 
-    print(f"BUILT WEBSITE DATA BUNDLE:")
-    print(f"  Chapters compiled:  {len(chapters_index)} (individual JSONs in {CHAPS_OUT})")
+    print("BUILT 2ND EDITION WEBSITE DATA BUNDLE:")
+    print(f"  Chapters compiled:  {len(chapters_index)} ({total_live_words:,} live narrative words)")
     print(f"  Diagrams copied:    {len(diagrams_list)} (.svg + .png in {DIAG_OUT})")
+    print(f"  Curated media:      {len(media_library)} ({site_index['stats']['curated_videos']} videos, {site_index['stats']['curated_blogs']} blogs, {site_index['stats']['curated_papers']} papers)")
+    print(f"  Editorial board:    {len(editorial.get('board_members', []))} houses, {len(editorial.get('cross_cutting_findings', []))} cross-cutting fixes")
     print(f"  Tradeoffs built:    {len(site_index['tradeoffs'])}")
     print(f"  Kestrel personas:   {len(site_index['kestrel_personas'])}")
     print(f"  Verified sources:   {len(sources)}")
